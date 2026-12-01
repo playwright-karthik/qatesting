@@ -1,83 +1,361 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>JSON Schema Mapper</title>
-    <style>
-        body { font-family: sans-serif; display: flex; height: 100vh; margin: 0; padding: 20px; }
-        .pane { flex: 1; display: flex; flex-direction: column; padding: 10px; }
-        textarea { flex: 1; font-family: monospace; }
-        #output { flex: 1; background: #f4f4f4; padding: 15px; overflow-y: auto; white-space: pre-wrap; }
-        .error { color: #d32f2f; font-weight: bold; }
-        .success { color: #388e3c; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Schema Mapper</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      display: flex;
+      gap: 16px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background: #fff;
+      color: #222;
+    }
+
+    .pane {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    h3 {
+      margin: 0 0 10px;
+    }
+
+    textarea,
+    #output {
+      flex: 1;
+      min-height: 60vh;
+      padding: 12px;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    button {
+      margin-top: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+
+    #output {
+      overflow: auto;
+      background: #f4f4f4;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .error {
+      color: #b42318;
+      font-weight: 600;
+    }
+
+    .success {
+      color: #187638;
+    }
+
+    .warning {
+      color: #8a5a00;
+    }
+
+    .log-list {
+      margin: 0 0 12px;
+      padding-left: 22px;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 760px) {
+      body {
+        flex-direction: column;
+      }
+
+      textarea,
+      #output {
+        min-height: 38vh;
+      }
+    }
+  </style>
 </head>
 <body>
-
-<div class="pane">
+  <section class="pane">
     <h3>Paste JSON to Map</h3>
-    <textarea id="jsonInput"></textarea>
-    <button onclick="processJSON()" style="margin-top:10px; padding: 10px; cursor: pointer;">Validate & Map</button>
-</div>
+    <textarea id="jsonInput" spellcheck="false" aria-label="JSON input"></textarea>
+    <button id="mapButton" type="button">Validate &amp; Map</button>
+  </section>
 
-<div class="pane">
+  <section class="pane">
     <h3>Mapped Output</h3>
-    <div id="output">Results will appear here...</div>
-</div>
+    <div id="output" aria-live="polite">Results will appear here...</div>
+  </section>
 
-<script>
-// UPDATE THIS DICTIONARY WHENEVER THE DOC CHANGES
-const MAPPINGS = {
-    "eventType": { name: "EventType", values: { 0: "Step", 1: "Action", 2: "Navigation", 3: "Javascript", 4: "Assertion", 5: "Script" } },
-    "eventSubType": { name: "EventSubType", values: { 0: "MouseClick", 1: "Type", 2: "Select", 3: "CheckUncheck", 4: "KeysAndShortcuts", 5: "FocusBlur", 6: "Scroll", 7: "ChecboxIsChecked", 8: "ElementIsDisabled", 9: "ElementIsFocused", 10: "ElementNotVisible", 11: "ElementIntersect", 12: "ElementVisible", 13: "ValueNotUndefined", 14: "ValueIsFalsy", 15: "ValueIsNaN", 16: "ValueIsNull", 17: "ValueIsTruthy", 18: "ElementWithText", 19: "ElementWithCssClasses", 20: "ElementWithDomAttribute", 21: "ElementWithCssClassProperty", 22: "ElementWithCssProperty", 23: "ElementWithID", 24: "ElementWithAriaRole", 25: "ElementMatchesText", 26: "InputWithValue", 27: "SelectWithOptionSelected", 28: "PageWithTitle", 29: "PageWithUrl", 30: "SameValue", 31: "NumberApproxEqual", 32: "NumberMoreThan", 33: "NumberMoreThanOrEqual", 34: "NumberLessThan", 35: "NumberLessThanOrEqual", 36: "ValueUndefined", 37: "StringWithSubstring", 38: "ValueSimilar", 39: "StringMatchesRegex" } },
-    "mouseClickType": { name: "MouseClickType", values: { 0: "LeftClick", 1: "RightClick", 2: "DoubleClick" } },
-    "advancedSelectorType": { name: "AdvancedSelectorType", values: { 0: "Css", 1: "XPath" } },
-    "valueType": { name: "ValueType", values: { 0: "FreeText", 1: "LocalVariable", 2: "GlobalVariable", 3: "Username", 4: "Password" } },
-    "focusBlurType": { name: "FocusBlurType", values: { 0: "Focus", 1: "Blur" } },
-    "scrollType": { name: "ScrollType", values: { 0: "ToElement", 1: "ByAmount" } }
-};
+  <script>
+    // Update this registry from the document's shared enums.
+    // The numeric dataSource value 4 in the examples is intentionally unmapped:
+    // MacroDataSource in the document currently defines only values 0, 1, and 2.
+    const ENUMS = {
+      eventType: {
+        name: "EventType",
+        values: {
+          0: "Step",
+          1: "Action",
+          2: "Navigation",
+          3: "Javascript",
+          4: "Assertion",
+          5: "Playwright",
+          6: "Macros"
+        }
+      },
+      eventSubType: {
+        name: "EventSubType",
+        values: {
+          0: "MouseClick",
+          1: "Type",
+          2: "Select",
+          3: "CheckUncheck",
+          4: "KeysAndShortcuts",
+          5: "FocusBlur",
+          6: "Scroll",
+          7: "ChecboxIsChecked",
+          8: "ElementIsDisabled",
+          9: "ElementIsFocused",
+          10: "ElementNotVisible",
+          11: "ElementIntersect",
+          12: "ElementVisible",
+          13: "ValueNotUndefined",
+          14: "ValueIsFalsy",
+          15: "ValueIsNaN",
+          16: "ValueIsNull",
+          17: "ValueIsTruthy",
+          18: "ElementWithText",
+          19: "ElementWithCssClasses",
+          20: "ElementWithDomAttribute",
+          21: "ElementWithCssClassProperty",
+          22: "ElementWithCssProperty",
+          23: "ElementWithID",
+          24: "ElementWithAriaRole",
+          25: "ElementMatchesText",
+          26: "InputWithValue",
+          27: "SelectWithOptionSelected",
+          28: "PageWithTitle",
+          29: "PageWithUrl",
+          30: "SameValue",
+          31: "NumberApproxEqual",
+          32: "NumberMoreThan",
+          33: "NumberMoreThanOrEqual",
+          34: "NumberLessThan",
+          35: "NumberLessThanOrEqual",
+          36: "ValueUndefined",
+          37: "StringWithSubstring",
+          38: "ValueSimilar",
+          39: "StringMatchesRegex",
+          40: "SetLocalVariable",
+          41: "SetGlobalVariable",
+          42: "SetTracepoint",
+          43: "SetIndicator",
+          44: "SetHeader"
+        }
+      },
+      mouseClickType: {
+        name: "MouseClickType",
+        values: {
+          0: "LeftClick",
+          1: "RightClick",
+          2: "DoubleClick"
+        }
+      },
+      advancedSelectorType: {
+        name: "AdvancedSelectorType",
+        values: {
+          0: "Css",
+          1: "XPath"
+        }
+      },
+      valueType: {
+        name: "ValueType",
+        values: {
+          0: "FreeText",
+          1: "LocalVariable",
+          2: "GlobalVariable",
+          3: "Username",
+          4: "Password",
+          5: "HeaderKeyMatch",
+          6: "RegExp",
+          7: "JsonExpression"
+        }
+      },
+      dataSource: {
+        name: "MacroDataSource",
+        values: {
+          0: "RequestHeader",
+          1: "ResponseHeader",
+          2: "ResponseContent"
+        }
+      },
+      focusBlurType: {
+        name: "FocusBlurType",
+        values: {
+          0: "Focus",
+          1: "Blur"
+        }
+      },
+      scrollType: {
+        name: "ScrollType",
+        values: {
+          0: "ToElement",
+          1: "ByAmount"
+        }
+      }
+    };
 
-function processJSON() {
-    const input = document.getElementById('jsonInput').value;
-    const output = document.getElementById('output');
-    output.innerHTML = ""; 
-    
-    try {
-        const data = JSON.parse(input);
+    // Event subtype numbers 27-31 are documented separately in the macro section.
+    // They are not part of the earlier EventSubType enum list (whose 27-39
+    // entries describe assertion subtypes). Therefore, this mapper keeps that
+    // conflict visible instead of silently assigning them the wrong labels.
+    const MACRO_EVENT_SUBTYPES = {
+      27: "SetLocalVariable",
+      28: "SetGlobalVariable",
+      29: "SetTracepoint",
+      30: "SetIndicator",
+      31: "SetHeader"
+    };
+
+    const ENUM_CONTEXTS = {
+      eventType: ["eventType"],
+      eventSubType: ["eventSubType"],
+      mouseClickType: ["mouseClickType"],
+      advancedSelectorType: ["advancedSelectorType"],
+      valueType: ["valueType"],
+      dataSource: ["dataSource"],
+      focusBlurType: ["focusBlurType"],
+      scrollType: ["scrollType"]
+    };
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[character]);
+    }
+
+    function enumDescription(key, value, parent) {
+      const numericValue = String(value);
+
+      if (key === "eventSubType" && parent?.eventType === 6 &&
+          Object.prototype.hasOwnProperty.call(MACRO_EVENT_SUBTYPES, numericValue)) {
+        return {
+          name: "EventSubType (Macros section)",
+          label: MACRO_EVENT_SUBTYPES[numericValue]
+        };
+      }
+
+      const registry = ENUMS[key];
+      if (!registry) return null;
+
+      if (Object.prototype.hasOwnProperty.call(registry.values, numericValue)) {
+        return { name: registry.name, label: registry.values[numericValue] };
+      }
+
+      return { name: registry.name, label: null };
+    }
+
+    function processJSON() {
+      const input = document.getElementById("jsonInput").value;
+      const output = document.getElementById("output");
+
+      try {
+        const originalData = JSON.parse(input);
+        const mappedData = structuredClone(originalData);
         const logs = [];
-        
-        function traverse(obj, path = "") {
-            for (let key in obj) {
-                let currentPath = path ? `${path}.${key}` : key;
-                
-                // If the current key exists in our MAPPINGS registry
-                if (MAPPINGS.hasOwnProperty(key)) {
-                    const val = obj[key];
-                    const map = MAPPINGS[key].values;
-                    
-                    if (map.hasOwnProperty(val)) {
-                        // Success: Add the descriptive label
-                        obj[key] = `${val} (${map[val]})`;
-                        logs.push(`<div class="success">Mapped ${currentPath}: ${obj[key]}</div>`);
-                    } else {
-                        // Error: Key exists but value is unrecognized
-                        logs.push(`<div class="error">Error at ${currentPath}: Value "${val}" not found in ${MAPPINGS[key].name}</div>`);
-                    }
+
+        function traverse(value, path = "$", parent = null) {
+          if (Array.isArray(value)) {
+            value.forEach((item, index) => traverse(item, `${path}[${index}]`, parent));
+            return;
+          }
+
+          if (value === null || typeof value !== "object") return;
+
+          for (const [key, child] of Object.entries(value)) {
+            const currentPath = `${path}.${key}`;
+            const allowedContexts = ENUM_CONTEXTS[key];
+
+            if (allowedContexts && typeof child === "number") {
+              const description = enumDescription(key, child, value);
+
+              // Only map enum fields in event-like objects, avoiding accidental
+              // conversion of unrelated properties that happen to share a name.
+              const hasEventContext =
+                key === "eventType" ||
+                key === "eventSubType" ||
+                ["mouseClickType", "advancedSelectorType", "valueType",
+                 "dataSource", "focusBlurType", "scrollType"].includes(key);
+
+              if (hasEventContext) {
+                if (description?.label) {
+                  value[key] = `${child} (${description.label})`;
+                  logs.push({
+                    kind: "success",
+                    text: `Mapped ${currentPath}: ${child} (${description.label})`
+                  });
+                } else if (description) {
+                  logs.push({
+                    kind: "error",
+                    text: `Unknown ${description.name} value ${child} at ${currentPath}`
+                  });
                 }
-                
-                if (typeof obj[key] === 'object' && obj[key] !== null) {
-                    traverse(obj[key], currentPath);
-                }
+              }
             }
+
+            // Recurse into the original child reference, including arrays.
+            if (child !== null && typeof child === "object") {
+              traverse(child, currentPath, value);
+            }
+          }
         }
 
-        traverse(data);
-        output.innerHTML = logs.join('') + "<hr><h3>Formatted JSON:</h3><pre>" + JSON.stringify(data, null, 2) + "</pre>";
-        
-    } catch (e) {
-        output.innerHTML = `<div class="error">Invalid JSON: ${e.message}</div>`;
+        traverse(mappedData);
+
+        const logHtml = logs.length
+          ? `<ul class="log-list">${logs.map(item =>
+              `<li class="${item.kind}">${escapeHtml(item.text)}</li>`
+            ).join("")}</ul>`
+          : `<p class="warning">No recognized numeric enum fields were found.</p>`;
+
+        output.innerHTML =
+          `${logHtml}<hr><h3>Formatted JSON:</h3><pre>${
+            escapeHtml(JSON.stringify(mappedData, null, 2))
+          }</pre>`;
+      } catch (error) {
+        output.innerHTML =
+          `<div class="error">Invalid JSON: ${escapeHtml(error.message)}</div>`;
+      }
     }
-}
-</script>
+
+    document.getElementById("mapButton").addEventListener("click", processJSON);
+  </script>
 </body>
 </html>
